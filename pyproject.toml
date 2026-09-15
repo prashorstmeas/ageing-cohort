@@ -1,0 +1,28 @@
+[project]
+name = "aging-cohort"
+version = "0.1.0"
+description = "In silico cohort study of aging as loss of goal-directedness (NCA re-implementation + survival analysis)"
+readme = "README.md"
+authors = [
+    { name = "Prashorst Meas", email = "measprashorst@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "cma>=4.5.0",
+    "lifelines>=0.30.3",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.3",
+    "pandas>=2.3.3",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
+    "tabulate>=0.10.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
