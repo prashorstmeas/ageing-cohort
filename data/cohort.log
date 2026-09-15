@@ -1,0 +1,29 @@
+                          fitness_end  ...  mouth_event
+lineage     arm                        ...             
+direct      competency         119.27  ...         0.67
+            control            255.87  ...         0.00
+            gapjunction        255.28  ...         0.00
+            genetic            254.60  ...         0.02
+            noise              216.58  ...         0.12
+            rejuv_border       220.53  ...         0.00
+            rejuv_cells        219.48  ...         0.00
+            rejuv_organ        219.57  ...         0.00
+homeostatic competency         119.22  ...         0.75
+            control            253.95  ...         0.00
+            gapjunction        206.92  ...         1.00
+            genetic            253.48  ...         0.00
+            noise              210.60  ...         1.00
+            rejuv_border       227.32  ...         0.00
+            rejuv_cells        226.88  ...         0.00
+            rejuv_organ        226.72  ...         0.00
+naive       competency         122.30  ...         0.75
+            control            254.27  ...         0.00
+            gapjunction        223.53  ...         0.00
+            genetic            213.57  ...         0.43
+            noise              100.12  ...         0.00
+            rejuv_border       100.83  ...         0.00
+            rejuv_cells        100.20  ...         0.00
+            rejuv_organ        100.23  ...         0.00
+
+[24 rows x 4 columns]
+saved /home/measp/projects/aging-cohort/data/cohort.csv 1440 organisms

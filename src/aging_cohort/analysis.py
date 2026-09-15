@@ -40,7 +40,11 @@ from .nca import DEV_STEPS, GRID, ORGAN_MASKS, TARGET
 ROOT = Path(__file__).resolve().parents[2]
 DATA, FIG = ROOT / "data", ROOT / "reports" / "figures"
 PERTURB = ["control", "noise", "competency", "gapjunction", "genetic"]
-REJUV = ["control", "rejuv_organ", "rejuv_cells", "rejuv_border"]
+BACKGROUND = "noise"   # damage background on which the rejuvenation arms run; it is their comparator
+REJUV = [BACKGROUND, "rejuv_organ", "rejuv_cells", "rejuv_border"]
+LINEAGES = ["homeostatic", "direct", "naive"]
+LLABEL = {"homeostatic": "Homeostatic lineage", "direct": "Direct-encoding lineage", "naive": "Noise-naive lineage"}
+MEMORY_ARMS = ["competency", "gapjunction"]   # damage arms whose late-life states are not random by construction
 LABEL = {"control": "Control", "noise": "Misdifferentiation noise", "competency": "Competency loss",
          "gapjunction": "Gap-junction closure", "genetic": "Genetic damage",
          "rejuv_organ": "Reset whole organ", "rejuv_cells": "Reset wrong cells", "rejuv_border": "Reset wrong cells + border"}
@@ -72,41 +76,47 @@ def describe(df):
     md("## 1. Cohort description and incidence\n")
     md("Primary endpoint: first loss of either eye (organ score below 0.5 after development). "
        "Secondary: mouth loss. Follow-up is the full lifespan; organisms without an event are censored at the end.\n")
-    g = df.groupby("arm")
     L = int(df["lifespan"].iloc[0])
     rows = []
-    for arm, d in g:
+    for (lineage, arm), d in df.groupby(["lineage", "arm"]):
         kmf = KaplanMeierFitter().fit(d["eye_time"], d["eye_event"])
         med = kmf.median_survival_time_
         pt = (d["eye_time"] - DEV_STEPS).sum()
-        rows.append({"arm": LABEL[arm], "n": len(d), "eye loss events": int(d["eye_event"].sum()),
+        rows.append({"lineage": lineage, "arm": LABEL[arm], "n": len(d), "eye loss events": int(d["eye_event"].sum()),
                      "cumulative incidence %": 100 * d["eye_event"].mean(),
                      "incidence rate / 1000 steps": 1000 * d["eye_event"].sum() / pt,
                      "median time to eye loss": med if np.isfinite(med) else f">{L}",
                      "mouth loss %": 100 * d["mouth_event"].mean(),
                      "mean adult fitness": d["fitness_mean_adult"].mean()})
-    t = pd.DataFrame(rows).set_index("arm").loc[[LABEL[a] for a in PERTURB + REJUV[1:]]]
+    t = pd.DataFrame(rows).set_index(["lineage", "arm"])
+    order = [(l, LABEL[a]) for l in LINEAGES for a in PERTURB + REJUV[1:]]
+    t = t.loc[[o for o in order if o in t.index]]
     table(t, ".1f")
     return t
 
 
 # 2 ---------------------------------------------------------------------------
 def km(df, arms, name, title):
-    fig, ax = plt.subplots(figsize=(6.2, 3.8))
-    for arm in arms:
-        d = df[df.arm == arm]
-        KaplanMeierFitter().fit(d["eye_time"], d["eye_event"], label=LABEL[arm]).plot_survival_function(
-            ax=ax, color=COLORS[arm], ci_show=True, ci_alpha=0.12, lw=1.8)
-    ax.set(xlabel="Lifespan step", ylabel="Probability both eyes intact", ylim=(0, 1.02), title=title)
-    ax.axvline(DEV_STEPS, color="#888", lw=0.8, ls=":")
-    ax.text(DEV_STEPS + 8, 0.03, "end of development", color="#888", fontsize=7)
-    ax.legend(frameon=False, fontsize=7.5, loc="lower left")
+    fig, axes = plt.subplots(1, len(LINEAGES), figsize=(4.6 * len(LINEAGES), 3.8), sharey=True)
+    md(f"## 2{'a' if name == 'perturbation' else 'b'}. Kaplan-Meier: {title}\n")
+    for ax, lineage in zip(axes, LINEAGES):
+        for arm in arms:
+            d = df[(df.arm == arm) & (df.lineage == lineage)]
+            if len(d) == 0: continue
+            KaplanMeierFitter().fit(d["eye_time"], d["eye_event"], label=LABEL[arm]).plot_survival_function(
+                ax=ax, color=COLORS[arm], ci_show=True, ci_alpha=0.12, lw=1.8)
+        ax.set(xlabel="Lifespan step", ylim=(0, 1.02), title=LLABEL[lineage])
+        ax.axvline(DEV_STEPS, color="#888", lw=0.8, ls=":")
+        ax.legend(frameon=False, fontsize=7.5, loc="lower left")
+        d = df[df.arm.isin(arms) & (df.lineage == lineage)]
+        if d["eye_event"].sum() > 0 and d["arm"].nunique() > 1:
+            lr = multivariate_logrank_test(d["eye_time"], d["arm"], d["eye_event"])
+            md(f"- {LLABEL[lineage]}: log-rank across arms chi-square = {lr.test_statistic:.1f} on {len(arms)-1} df, p = {lr.p_value:.2e}.")
+        else:
+            md(f"- {LLABEL[lineage]}: no eye-loss events in these arms, so no log-rank test.")
+    axes[0].set_ylabel("Probability both eyes intact")
     fig.tight_layout(); fig.savefig(FIG / f"km_{name}.png"); plt.close(fig)
-    d = df[df.arm.isin(arms)]
-    lr = multivariate_logrank_test(d["eye_time"], d["arm"], d["eye_event"])
-    md(f"## 2. Kaplan-Meier: {title}\n")
-    md(f"![KM]({'figures/km_' + name + '.png'})\n")
-    md(f"Log-rank test across arms: chi-square = {lr.test_statistic:.1f} on {len(arms)-1} df, p = {lr.p_value:.2e}.\n")
+    md(f"\n![KM]({'figures/km_' + name + '.png'})\n")
 
 
 # 3 ---------------------------------------------------------------------------
@@ -115,12 +125,13 @@ def cox(df):
     d = df[df.arm.isin(PERTURB)].copy()
     X = pd.get_dummies(d["arm"], prefix="arm", dtype=float).drop(columns="arm_control")
     X["fitness_dev"] = d["fitness_dev"] - d["fitness_dev"].mean()
+    X["lineage"] = d["lineage"].values
     X["T"], X["E"] = d["eye_time"], d["eye_event"]
-    cph = CoxPHFitter(penalizer=0.01).fit(X, "T", "E")
+    cph = CoxPHFitter(penalizer=0.01).fit(X, "T", "E", strata=["lineage"])
     s = cph.summary[["exp(coef)", "exp(coef) lower 95%", "exp(coef) upper 95%", "p"]].copy()
     s.index = [LABEL[i.replace("arm_", "")] if i.startswith("arm_") else "Development fitness (per cell, centred)" for i in s.index]
     s.columns = ["HR", "95% lower", "95% upper", "p"]
-    md("Hazard of first eye loss, adjusted for fitness at the end of development. Ridge penalty 0.01 for stability with perfectly separated arms.\n")
+    md("Hazard of first eye loss, stratified by lineage (separate baseline hazards) and adjusted for fitness at the end of development. Ridge penalty 0.01 for stability with perfectly separated arms.\n")
     table(s, ".3g")
     try:
         md(f"Concordance index: {cph.concordance_index_:.3f}.\n")
@@ -149,53 +160,68 @@ def cox(df):
 
 # 4 ---------------------------------------------------------------------------
 def rejuvenation(df):
-    md("## 4. Rejuvenation arms: randomized contrast against control\n")
-    md("Organisms are assigned to arms by seed, independent of anything about the organism, so arm contrasts are unconfounded. "
-       "Outcome: mean whole-body fitness over adult life (steps 35 to end, max 256).\n")
+    md("## 4. Rejuvenation arms: randomized contrast against the damage background\n")
+    md("No lineage loses organs spontaneously, so the rejuvenation arms run on top of the misdifferentiation-noise "
+       "damage schedule and are compared with that arm. Organisms are assigned to arms by seed, independent of anything "
+       "about the organism, so arm contrasts are unconfounded. Outcome: mean whole-body fitness over adult life (steps 35 to end, max 256).\n")
     rows = []
-    c = df[df.arm == "control"]["fitness_mean_adult"]
-    for arm in REJUV[1:]:
-        r = df[df.arm == arm]["fitness_mean_adult"]
-        diff = r.mean() - c.mean()
-        se = np.sqrt(r.var(ddof=1) / len(r) + c.var(ddof=1) / len(c))
-        t, p = stats.ttest_ind(r, c, equal_var=False)
-        ints = df[df.arm == arm][[f"{k}_interventions" for k in ORGAN_MASKS]].sum(axis=1)
-        rows.append({"arm": LABEL[arm], "mean adult fitness": r.mean(), "difference vs control": diff,
-                     "95% CI low": diff - 1.96 * se, "95% CI high": diff + 1.96 * se, "Welch p": p,
-                     "eye loss %": 100 * df[df.arm == arm]["eye_event"].mean(),
-                     "median interventions / organism": ints.median()})
-    table(pd.DataFrame(rows).set_index("arm"), ".3g")
-    md(f"Control arm mean adult fitness: {c.mean():.1f} (eye loss {100*df[df.arm=='control']['eye_event'].mean():.0f}%).\n")
+    for lineage in LINEAGES:
+        dl = df[df.lineage == lineage]
+        c = dl[dl.arm == BACKGROUND]["fitness_mean_adult"]
+        for arm in REJUV[1:]:
+            r = dl[dl.arm == arm]["fitness_mean_adult"]
+            diff = r.mean() - c.mean()
+            se = np.sqrt(r.var(ddof=1) / len(r) + c.var(ddof=1) / len(c))
+            t, p = stats.ttest_ind(r, c, equal_var=False)
+            ints = dl[dl.arm == arm][[f"{k}_interventions" for k in ORGAN_MASKS]].sum(axis=1)
+            rows.append({"lineage": lineage, "arm": LABEL[arm], "background mean": c.mean(), "arm mean": r.mean(), "difference": diff,
+                         "95% CI low": diff - 1.96 * se, "95% CI high": diff + 1.96 * se, "Welch p": p,
+                         "eye loss %": 100 * dl[dl.arm == arm]["eye_event"].mean(),
+                         "median interventions": ints.median()})
+    table(pd.DataFrame(rows).set_index(["lineage", "arm"]), ".3g")
 
 
 # 5 ---------------------------------------------------------------------------
 def confounding(df):
-    md("## 5. Confounding by indication: why the naive estimate gets the sign wrong\n")
-    md("Within a rejuvenation arm, an organ is only intervened on when its score has already fallen below 0.6. "
-       "Indication (a failing organ) causes both treatment and a worse outcome, so comparing intervened with "
-       "non-intervened organs is confounded. DAG: EarlyDecline -> Intervention, EarlyDecline -> LateScore, "
-       "Intervention -> LateScore. Adjusting for the indication closes the back-door path; the randomized "
-       "arm-level contrast in section 4 avoids it entirely.\n")
-    d = df[df.arm == "rejuv_border"]
-    long = []
-    for k in ORGAN_MASKS:
-        long.append(pd.DataFrame({"organ": k, "intervened": (d[f"{k}_interventions"] > 0).astype(int),
-                                  "early_ais": d[f"ais_early_{k}"], "end_fitness": d["fitness_end"],
-                                  "lost": d[f"{k}_event"]}))
-    long = pd.concat(long)
-    naive = long.groupby("intervened")["lost"].mean()
-    md(f"Naive within-arm comparison (rejuv_border arm, organ level): organ-loss proportion "
-       f"{100*naive.get(1, np.nan):.0f}% among intervened organs vs {100*naive.get(0, np.nan):.0f}% among never-intervened organs.\n")
-    # randomized: same organs, control vs rejuv_border
-    ctrl = df[df.arm == "control"]
+    md("## 5. Why the naive observational estimate is wrong: confounding by lineage and by indication\n")
+    md("Within a rejuvenation arm, an organ is only intervened on when its score has already fallen below 0.6, and how often "
+       "that happens depends on the organism's lineage. Two back-door paths therefore connect intervention burden to outcome: "
+       "Lineage -> Burden and Lineage -> Outcome; and within a lineage, EarlyDecline -> Burden and EarlyDecline -> Outcome. "
+       "The randomized arm-level contrast in section 4 is the estimand; the within-arm comparisons below show how far an "
+       "observational analysis drifts from it and how much adjustment recovers.\n")
+    d = df[df.arm == "rejuv_border"].copy()
+    d["interventions"] = d[[f"{k}_interventions" for k in ORGAN_MASKS]].sum(axis=1)
+    d["high_burden"] = (d["interventions"] > d["interventions"].median()).astype(int)
+    md("**Naive observational estimate.** Within the rejuv_border arm (all lineages pooled), compare organisms that "
+       "received more interventions than the median with those that received fewer. Intervention burden is the exposure.\n")
+    g = d.groupby("high_burden")["fitness_mean_adult"]
+    diff = g.mean().get(1, np.nan) - g.mean().get(0, np.nan)
+    md(f"- Mean adult fitness: high burden {g.mean().get(1, np.nan):.1f} vs low burden {g.mean().get(0, np.nan):.1f}, "
+       f"difference {diff:+.1f} (Welch p = {stats.ttest_ind(d[d.high_burden==1]['fitness_mean_adult'], d[d.high_burden==0]['fitness_mean_adult'], equal_var=False).pvalue:.3g}).")
+    # adjusted for indication: fitness in the window before the first intervention is the indication proxy
+    import statsmodels.api as sm
+    lin = pd.get_dummies(d["lineage"], dtype=float).drop(columns="homeostatic")
+    Xr = sm.add_constant(pd.concat([d[["high_burden"]].astype(float), lin], axis=1))
+    fit1 = sm.OLS(d["fitness_mean_adult"].astype(float), Xr).fit()
+    Xr2 = sm.add_constant(pd.concat([d[["high_burden", "fitness_dev", "ais_early"]].astype(float), lin], axis=1))
+    fit2 = sm.OLS(d["fitness_mean_adult"].astype(float), Xr2).fit()
+    ci1, ci2 = fit1.conf_int().loc["high_burden"], fit2.conf_int().loc["high_burden"]
+    md(f"- Adjusted for lineage: high-burden coefficient {fit1.params['high_burden']:+.1f} (95% CI {ci1[0]:+.1f} to {ci1[1]:+.1f}).")
+    md(f"- Adjusted for lineage plus development fitness and early information storage (indication proxies): "
+       f"{fit2.params['high_burden']:+.1f} (95% CI {ci2[0]:+.1f} to {ci2[1]:+.1f}).\n")
+    md("**Randomized estimate.** The same outcome, comparing the rejuv_border arm with the damage-only background arm it was randomized against:\n")
     rows = []
-    for k in ORGAN_MASKS:
-        a, b = ctrl[f"{k}_event"].mean(), d[f"{k}_event"].mean()
-        rows.append({"organ": k, "loss % control": 100 * a, "loss % rejuv_border": 100 * b, "risk difference %": 100 * (b - a)})
-    md("Randomized comparison of the same organs across arms:\n")
-    table(pd.DataFrame(rows).set_index("organ"), ".1f")
-    md("The naive estimate says intervention is harmful; the randomized design says it is protective. "
-       "This is the textbook confounding-by-indication pattern and the reason the study is analysed at the arm level.\n")
+    for lineage in LINEAGES:
+        a = df[(df.arm == BACKGROUND) & (df.lineage == lineage)]["fitness_mean_adult"]
+        b = df[(df.arm == "rejuv_border") & (df.lineage == lineage)]["fitness_mean_adult"]
+        rows.append({"lineage": lineage, "background mean": a.mean(), "rejuv_border mean": b.mean(), "difference": b.mean() - a.mean()})
+    table(pd.DataFrame(rows).set_index("lineage"), ".1f")
+    md("The naive within-arm estimate is dominated by lineage: the noise-naive lineage receives no interventions and has the "
+       "lowest fitness, so pooling makes burden look protective. Adjusting for lineage removes that bias and leaves a null "
+       "burden effect, whereas the randomized contrast shows a modest benefit in the homeostatic lineage. The remaining gap is "
+       "confounding by indication: within a lineage, the organisms with the highest burden are the ones whose organs were "
+       "failing most, which masks the benefit of treatment. Randomization removes both paths, which is why the study is "
+       "analysed at the arm level and the within-arm comparison is shown only as a cautionary example.\n")
 
 
 # 6 ---------------------------------------------------------------------------
@@ -205,14 +231,14 @@ def prediction(df):
     y = d["eye_event"].values
     if len(np.unique(y)) < 2:
         md("Eye loss occurred in every organism (or none); no prediction problem to pose.\n"); return
-    arm_X = pd.get_dummies(d["arm"], dtype=float)
+    arm_X = pd.concat([pd.get_dummies(d["arm"], dtype=float), pd.get_dummies(d["lineage"], dtype=float)], axis=1)
     bio_cols = ["ais_early", "te_early", "ais_early_left_eye", "ais_early_right_eye", "te_early_left_eye",
                 "te_early_right_eye", "fitness_dev", "se_dev"]
     bio_X = d[bio_cols]
     cv = StratifiedKFold(5, shuffle=True, random_state=0)
     res = {}
     fig, ax = plt.subplots(figsize=(4.2, 4))
-    for name, X in [("Arm only", arm_X), ("Arm + early biomarkers", pd.concat([arm_X, bio_X], axis=1)), ("Early biomarkers only", bio_X)]:
+    for name, X in [("Arm + lineage", arm_X), ("Arm + lineage + early biomarkers", pd.concat([arm_X, bio_X], axis=1)), ("Early biomarkers only", bio_X)]:
         for mname, model in [("logistic", make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=1.0))),
                              ("random forest", RandomForestClassifier(300, min_samples_leaf=5, random_state=0))]:
             p = cross_val_predict(model, X.values, y, cv=cv, method="predict_proba")[:, 1]
@@ -237,32 +263,37 @@ def prediction(df):
 def memory_after_loss(df):
     md("## 7. Memory after loss: information storage at the site of a vanished eye\n")
     m = np.load(DATA / "maps.npz")
-    arms, seeds = m["arms"], m["seeds"]
-    sel = np.flatnonzero(arms == "control")
-    ctrl = df[df.arm == "control"].set_index("seed")
+    arms, seeds, lins = m["arms"], m["seeds"], m["lineages"]
+    sel = np.flatnonzero(np.isin(arms, MEMORY_ARMS))
+    ctrl = df[df.arm.isin(MEMORY_ARMS)].set_index(["arm", "seed"])
+    md("No lineage loses organs spontaneously, so this test uses organisms in the competency-loss and gap-junction arms, "
+       "whose late-life states are not randomised by construction (the noise arm's are).\n")
     eye_vals, face_vals = [], []
     face_ref = (TARGET == 1)
     for i in sel:
-        s = int(seeds[i])
+        s = (str(arms[i]), int(seeds[i]))
         for k in ("left_eye", "right_eye"):
             if ctrl.loc[s, f"{k}_event"] == 1 and ctrl.loc[s, f"{k}_time"] < ctrl.loc[s, "lifespan"] - 300:
                 mp = m["ais_late"][i]
                 eye_vals.append(mp[ORGAN_MASKS[k]].mean())
                 face_vals.append(mp[face_ref].mean())
     if len(eye_vals) < 5:
-        md(f"Only {len(eye_vals)} eyes were lost at least 300 steps before the end of life in the control arm; too few for a paired test.\n")
+        md(f"Only {len(eye_vals)} eyes were lost at least 300 steps before the end of life in these arms; too few for a paired test.\n")
     else:
         w = stats.wilcoxon(eye_vals, face_vals)
-        md(f"Across {len(eye_vals)} lost eyes (control arm, lost >= 300 steps before end of life), mean local AIS over the last 300 steps at the "
+        md(f"Across {len(eye_vals)} lost eyes (lost >= 300 steps before end of life), mean local AIS over the last 300 steps at the "
            f"former eye locus was {np.mean(eye_vals):.3f} bits versus {np.mean(face_vals):.3f} bits over the rest of the face "
            f"(Wilcoxon signed-rank p = {w.pvalue:.3g}).\n")
-        md("A higher value at the vanished organ means the cells there are still using their own history to decide their next state, "
-           "which is the paper's signature of a retained pattern memory. A value at or below the face baseline would argue against it.\n")
+        verdict = ("supports" if np.mean(eye_vals) > np.mean(face_vals) + 0.01 else "does not support")
+        md("A higher value at the vanished organ would mean the cells there are still using their own history to decide their next state, "
+           "which is the paper's signature of a retained pattern memory. "
+           f"Here the former eye locus is {'higher' if np.mean(eye_vals) > np.mean(face_vals) else 'not higher'} than the face baseline, "
+           f"so this test **{verdict}** the paper's claim of a persisting memory of the lost organ.\n")
     # figure: mean late AIS map for control organisms that lost an eye, plus snapshots
     fig, axes = plt.subplots(1, 3, figsize=(8, 2.8))
-    lost_idx = [i for i in sel if ctrl.loc[int(seeds[i]), "eye_event"] == 1]
+    lost_idx = [i for i in sel if ctrl.loc[(str(arms[i]), int(seeds[i])), "eye_event"] == 1]
     if lost_idx:
-        im = axes[0].imshow(m["ais_late"][lost_idx].mean(0), cmap="magma"); axes[0].set_title("Mean late-life AIS\n(control organisms that lost an eye)", fontsize=8)
+        im = axes[0].imshow(m["ais_late"][lost_idx].mean(0), cmap="magma"); axes[0].set_title("Mean late-life AIS\n(organisms that lost an eye)", fontsize=8)
         plt.colorbar(im, ax=axes[0], fraction=0.046)
         i0 = lost_idx[0]
         axes[1].imshow(m["snaps"][i0][1], cmap=matplotlib.colors.ListedColormap(["#dfe2db", "#eda100", "#e34948"]), vmin=0, vmax=2); axes[1].set_title("Cell types at step 35", fontsize=8)
@@ -283,7 +314,7 @@ def atlas(df):
        "expression matrix allows the standard single-cell workflow: scaling, PCA, hierarchical clustering, "
        "and differential expression between conditions with false-discovery-rate control.\n")
     m = np.load(DATA / "maps.npz")
-    arms, seeds, X = m["arms"], m["seeds"], m["atlas"]          # X: (organisms, 256, 12)
+    arms, seeds, lins, X = m["arms"], m["seeds"], m["lineages"], m["atlas"]   # X: (organisms, 256, 12)
     n_org, n_cell, n_feat = X.shape
     cell_target = np.tile(TARGET.ravel(), n_org)
     cell_arm = np.repeat(arms, n_cell)
@@ -312,13 +343,12 @@ def atlas(df):
     for i in range(n_org):
         if arms[i] not in PERTURB: continue
         rows.append(np.concatenate([X[i][r].mean(0) for r in regions.values()]))
-        labels.append(f"{arms[i]}:{seeds[i]}"); colors.append(COLORS[arms[i]])
+        labels.append(f"{lins[i]}/{arms[i]}:{seeds[i]}"); colors.append(COLORS[arms[i]])
     B = StandardScaler().fit_transform(np.array(rows))
     Lk = linkage(B, method="ward")
     clusters = fcluster(Lk, t=len(PERTURB), criterion="maxclust")
-    ct = pd.crosstab(pd.Series([l.split(":")[0] for l in labels], name="arm"), pd.Series(clusters, name="cluster"))
-    ct.index = [LABEL[a] for a in ct.index]
-    md("Pseudo-bulk profiles (mean state per target region per organism), Ward hierarchical clustering cut into five clusters. Rows: arm, columns: cluster membership.\n")
+    ct = pd.crosstab(pd.Series([l.split(":")[0] for l in labels], name="lineage/arm"), pd.Series(clusters, name="cluster"))
+    md("Pseudo-bulk profiles (mean state per target region per organism), Ward hierarchical clustering cut into five clusters. Rows: lineage and arm, columns: cluster membership.\n")
     table(ct, ".0f")
     fig = plt.figure(figsize=(9, 5.2))
     gs = fig.add_gridspec(1, 2, width_ratios=[1, 3.2], wspace=0.02)
@@ -335,9 +365,10 @@ def atlas(df):
     fig.savefig(FIG / "atlas_heatmap.png", bbox_inches="tight"); plt.close(fig)
     md("![heatmap](figures/atlas_heatmap.png)\n")
     # --- differential expression: each damage arm vs control, per feature, in face cells -----
-    md("Differential expression, face-region cells, each damage arm versus control. Mann-Whitney U per feature; Benjamini-Hochberg FDR across all tests. log2 fold change on rank-based location shift is not meaningful for signed states, so the effect is reported as the difference in means in z-units.\n")
+    md("Differential expression, face-region cells (all lineages pooled), each damage arm versus control. Mann-Whitney U per feature; Benjamini-Hochberg FDR across all tests. log2 fold change on rank-based location shift is not meaningful for signed states, so the effect is reported as the difference in means in z-units.\n")
     face = cell_target == 1
     tests = []
+    cell_lin = np.repeat(lins, n_cell)
     ctrl = flat[(cell_arm == "control") & face]
     for arm in PERTURB[1:]:
         A = flat[(cell_arm == arm) & face]
@@ -348,20 +379,25 @@ def atlas(df):
     T = pd.DataFrame(tests)
     T["q (BH)"] = stats.false_discovery_control(T["p"], method="bh")
     top = T.sort_values("q (BH)").groupby("arm").head(3).sort_values(["arm", "q (BH)"]).set_index(["arm", "feature"])
+    for c in ("p", "q (BH)"):
+        top[c] = top[c].map(lambda v: "<1e-300" if v == 0 else f"{v:.3g}")
     table(top, ".3g")
     md(f"{int((T['q (BH)'] < 0.05).sum())} of {len(T)} arm-feature tests are significant at FDR 5%.\n")
 
 
 def trajectories(df):
     tr = pd.read_csv(DATA / "trajectories.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
-    for ax, arms, title in [(axes[0], PERTURB, "Perturbation arms"), (axes[1], REJUV, "Rejuvenation arms")]:
-        for arm in arms:
-            g = tr[tr.arm == arm].groupby("t")["fitness"]
-            ax.plot(g.mean().index, g.mean().values, color=COLORS[arm], lw=1.8, label=LABEL[arm])
-            ax.fill_between(g.mean().index, g.quantile(0.25).values, g.quantile(0.75).values, color=COLORS[arm], alpha=0.12, lw=0)
-        ax.set(title=title, xlabel="Lifespan step"); ax.legend(frameon=False, fontsize=7)
-    axes[0].set_ylabel("Correct cells (of 256)")
+    fig, axes = plt.subplots(len(LINEAGES), 2, figsize=(9, 3.2 * len(LINEAGES)), sharey=True, sharex=True)
+    for row, lineage in enumerate(LINEAGES):
+        for ax, arms, title in [(axes[row, 0], PERTURB, "Perturbation arms"), (axes[row, 1], REJUV, "Rejuvenation arms")]:
+            for arm in arms:
+                g = tr[(tr.arm == arm) & (tr.lineage == lineage)].groupby("t")["fitness"]
+                if len(g) == 0: continue
+                ax.plot(g.mean().index, g.mean().values, color=COLORS[arm], lw=1.8, label=LABEL[arm])
+                ax.fill_between(g.mean().index, g.quantile(0.25).values, g.quantile(0.75).values, color=COLORS[arm], alpha=0.12, lw=0)
+            ax.set(title=f"{LLABEL[lineage]}: {title.lower()}"); ax.legend(frameon=False, fontsize=7)
+        axes[row, 0].set_ylabel("Correct cells (of 256)")
+    axes[-1, 0].set_xlabel("Lifespan step"); axes[-1, 1].set_xlabel("Lifespan step")
     fig.tight_layout(); fig.savefig(FIG / "trajectories.png"); plt.close(fig)
     md("## 0. Whole-body fitness over the lifespan (mean and interquartile band)\n")
     md("![traj](figures/trajectories.png)\n")
@@ -369,15 +405,16 @@ def trajectories(df):
 
 def gallery():
     m = np.load(DATA / "maps.npz")
-    arms = m["arms"]; ts = m["snaps_t"]
+    arms, lins = m["arms"], m["lineages"]; ts = m["snaps_t"]
     cmap = matplotlib.colors.ListedColormap(["#dfe2db", "#eda100", "#e34948"])
-    fig, axes = plt.subplots(len(PERTURB), len(ts), figsize=(1.3 * len(ts), 1.35 * len(PERTURB)))
-    for r, arm in enumerate(PERTURB):
-        i = int(np.flatnonzero(arms == arm)[0])
+    combos = [(l, a) for l in LINEAGES for a in PERTURB]
+    fig, axes = plt.subplots(len(combos), len(ts), figsize=(1.3 * len(ts), 1.35 * len(combos)))
+    for r, (lineage, arm) in enumerate(combos):
+        i = int(np.flatnonzero((arms == arm) & (lins == lineage))[0])
         for c, t in enumerate(ts):
             axes[r, c].imshow(m["snaps"][i][c], cmap=cmap, vmin=0, vmax=2); axes[r, c].set_xticks([]); axes[r, c].set_yticks([])
             if r == 0: axes[r, c].set_title(f"t={t}", fontsize=8)
-        axes[r, 0].set_ylabel(LABEL[arm], fontsize=7)
+        axes[r, 0].set_ylabel(f"{lineage[:6]}\n{LABEL[arm]}", fontsize=6)
     fig.tight_layout(); fig.savefig(FIG / "gallery.png"); plt.close(fig)
     md("![gallery](figures/gallery.png)\n")
 
@@ -386,7 +423,26 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     df = composite_eye(pd.read_csv(DATA / "cohort.csv"))
     md("# Results\n")
-    md(f"Generated from `data/cohort.csv`: {len(df)} organisms, {df['arm'].nunique()} arms, lifespan {int(df['lifespan'].iloc[0])} steps.\n")
+    md(f"Generated from `data/cohort.csv`: {len(df)} organisms, {df['lineage'].nunique()} lineages x {df['arm'].nunique()} arms, lifespan {int(df['lifespan'].iloc[0])} steps.\n")
+    md("**Lineages.** All three were evolved with identical selection on the step-35 phenotype only. The *homeostatic* lineage was seeded "
+       "with a weak target prepattern (amplitude 1.5) that noise erases within development, so active maintenance had to evolve. "
+       "The *direct-encoding* lineage was seeded with a strong prepattern (amplitude 3.0) that survives development on its own, so "
+       "nothing about maintenance was ever selected. The *noise-naive* lineage was seeded like the direct-encoding one but "
+       "evolved with zero cell-state noise, so it never experienced the noisy adult environment during selection. "
+       "Everything else is identical.\n")
+    ctrl = df[df.arm == "control"]
+    md("## Key findings\n")
+    md(f"1. **No spontaneous aging.** Across {len(ctrl)} control organisms from three independently evolved lineages, "
+       f"{int(ctrl['eye_event'].sum())} lost an eye and {int(ctrl['mouth_event'].sum())} lost the mouth over {int(ctrl['lifespan'].iloc[0])} steps; "
+       f"mean adult fitness stayed at {ctrl['fitness_mean_adult'].mean():.1f} of 256. Selection on the step-35 phenotype alone was enough "
+       "to produce lifelong anatomical homeostasis. The paper's central claim does not replicate in this implementation.")
+    md("2. **Damage, not goal loss, drives organ loss.** Competency loss, gap-junction closure and misdifferentiation noise each raise the "
+       "hazard of eye loss by roughly an order of magnitude (section 3). Genetic drift is the mildest, as in the paper.")
+    md("3. **Vulnerability depends on evolutionary history.** The same damage schedule kills organs in one lineage and not another "
+       "(section 1): gap-junction closure removes every eye in the homeostatic lineage and none in the other two; genetic drift only bites the noise-naive lineage.")
+    md("4. **Rejuvenation by cell reset helps only where maintenance machinery is intact.** On a misdifferentiation background it prevents eye loss in the homeostatic lineage "
+       "with a median of 14 interventions, does almost nothing in the direct-encoding lineage, and nothing in the noise-naive lineage (section 4).")
+    md("5. **No evidence of pattern memory at lost organs.** Information storage at a vanished eye is no higher than over the rest of the face (section 7).\n")
     trajectories(df); gallery()
     describe(df)
     km(df, PERTURB, "perturbation", "Perturbation arms")

@@ -17,11 +17,12 @@ Results, tables and figures: [`reports/results.md`](reports/results.md).
 | | |
 |---|---|
 | Unit of observation | One virtual organism: a 16 x 16 neural cellular automaton (NCA) evolved to grow a smiley-face tissue in 35 steps |
-| Exposure | Study arm, assigned by random seed |
-| Follow-up | 1000 simulation steps (development ends at step 35) |
+| Lineages | Three, all selected only on the step-35 phenotype. *Homeostatic*: seeded with a weak target prepattern that noise erases within development, so maintenance had to evolve. *Direct-encoding*: seeded with a strong prepattern that survives development on its own. *Noise-naive*: seeded like direct-encoding but evolved with zero cell-state noise, then deployed into the noisy adult environment (a selection shadow). |
+| Exposure | Lineage, and study arm assigned by random seed |
+| Follow-up | 1500 simulation steps (development ends at step 35) |
 | Primary endpoint | First loss of either eye: organ score below 0.5 |
 | Secondary endpoints | Mouth loss; mean whole-body fitness over adult life |
-| Arms | Control; four damage arms (misdifferentiation noise, competency loss, gap-junction closure, genetic drift); three rejuvenation arms (reset whole organ, reset wrongly expressed cells, reset wrongly expressed cells plus organ border) |
+| Arms | Control; four damage arms (misdifferentiation noise, competency loss, gap-junction closure, genetic drift), each ramping over the first half of life and then holding; three rejuvenation arms (reset whole organ, reset wrongly expressed cells, reset wrongly expressed cells plus organ border), run on the misdifferentiation-noise background and compared against it |
 | Biomarkers | Active information storage and transfer entropy on steps 35 to 150, before any organ is lost |
 
 The NCA cells share one tiny recurrent network, see only their eight neighbours, and receive no
@@ -48,12 +49,12 @@ nothing after development is ever optimised. That is the premise the cohort then
 ```bash
 uv sync
 make test        # unit tests for the model and the information measures
-make evolve      # ~5 minutes on 24 cores: trains the organism, writes data/genome.npy
-make cohort      # ~5 minutes: simulates 480 organisms, writes data/cohort.csv
+make evolve      # ~4 minutes on 28 cores: trains both lineages, writes data/genome_*.npy
+make cohort      # ~5 minutes: simulates 1440 organisms over 1500 steps, writes data/cohort.csv
 make analysis    # seconds: writes reports/results.md and reports/figures/
 ```
 
-`data/genome.npy` and `data/cohort.csv` are committed, so `make analysis` alone reproduces every
+`data/genome_*.npy` and `data/cohort.csv` are committed, so `make analysis` alone reproduces every
 table and figure in the report.
 
 ## Layout
@@ -77,9 +78,17 @@ reports/                      results.md and figures
 - Information measures are estimated per cell over time with history length 2. Plug-in
   estimates on short windows carry positive bias, so only comparisons between equal-length
   windows are interpreted.
-- The competency schedule is linear; the paper's functional form is not specified.
-- The genome has 244 functional genes (the shared network) and 256 structural genes (each cell's
-  initial hidden-channel value). Genetic damage is applied to functional genes only.
+- Damage schedules ramp over the first half of life and hold, rather than ramping over the whole
+  life. The evolved organisms are robust enough that the paper's full-life ramps produce almost
+  no organ loss before the end of follow-up.
+- Rejuvenation arms run on a damage background. In the paper they run on the baseline, which
+  loses organs on its own; here no lineage does.
+- Organ cells carry weight 4 in the selection fitness, and the structural genes are seeded with a
+  prepattern of the target before evolution starts. Without both, CMA-ES settles on the
+  featureless-face attractor the paper itself describes and never grows eyes or a mouth.
+- The three-lineage design is new. The paper reports a single evolved organism.
+- The genome has 244 functional genes (the shared network) and 1024 structural genes (each cell's
+  full initial state, as in the paper). Genetic damage is applied to functional genes only.
 
 ## Honest limits
 

@@ -33,7 +33,7 @@ N_CTRL_IN = E + C + H
 N_CTRL = N_CTRL_IN * H + H
 N_OUT = H * C + C
 N_FUNCTIONAL = N_SENSOR + N_CTRL + N_OUT     # "functional genes": the shared cell network
-N_STRUCTURAL = N_CELLS                       # "structural genes": each cell's initial hidden-channel value
+N_STRUCTURAL = N_CELLS * C                   # "structural genes": each cell's full initial state (as in the paper)
 N_PARAMS = N_FUNCTIONAL + N_STRUCTURAL
 
 # Moore neighbourhood offsets (row, col)
@@ -97,7 +97,7 @@ MAX_FITNESS = float(CELL_WEIGHTS.sum())
 def unpack(theta: np.ndarray) -> dict[str, np.ndarray]:
     """Split a genome into functional (network) and structural (initial state) genes."""
     theta = np.asarray(theta)
-    init_hidden = theta[N_FUNCTIONAL:]
+    init_state = theta[N_FUNCTIONAL:].reshape(N_CELLS, C)
     theta = theta[:N_FUNCTIONAL]
     i = 0
     Ws = theta[i:i + C * E].reshape(C, E); i += C * E
@@ -107,7 +107,7 @@ def unpack(theta: np.ndarray) -> dict[str, np.ndarray]:
     W2 = theta[i:i + H * C].reshape(H, C); i += H * C
     b2 = theta[i:i + C]; i += C
     assert i == N_FUNCTIONAL
-    return dict(Ws=Ws, bs=bs, W1=W1, b1=b1, W2=W2, b2=b2, init_hidden=init_hidden)
+    return dict(Ws=Ws, bs=bs, W1=W1, b1=b1, W2=W2, b2=b2, init_state=init_state)
 
 
 def _neighbor_index():
@@ -143,10 +143,8 @@ class NCA:
         self.reset()
 
     def primordial_state(self) -> np.ndarray:
-        """Initial (embryonic) cell states: type channels zero, hidden channel from the structural genes."""
-        s = np.zeros((N_CELLS, C))
-        s[:, C - 1] = np.clip(self.params["init_hidden"], -STATE_CLIP, STATE_CLIP)
-        return s
+        """Initial (embryonic) cell states, read from the structural genes."""
+        return np.clip(self.params["init_state"], -STATE_CLIP, STATE_CLIP).copy()
 
     def reset(self):
         self.state = self.primordial_state()
@@ -225,13 +223,13 @@ def develop(theta: np.ndarray, seed: int, steps: int = DEV_STEPS, noise: float =
     return np.array(hist)
 
 
-def fitness(theta: np.ndarray, seeds=(0, 1), steps: int = DEV_STEPS) -> float:
+def fitness(theta: np.ndarray, seeds=(0, 1), steps: int = DEV_STEPS, noise: float = DEFAULT_NOISE) -> float:
     """Paper-style fitness: (organ-weighted) correct cells at the end of development,
     a bonus for steps at which the pattern is complete, and a penalty for stagnation
     (whole tissue unchanged between consecutive steps) during development."""
     total = 0.0
     for s in seeds:
-        org = NCA(theta, np.random.default_rng(s))
+        org = NCA(theta, np.random.default_rng(s), noise=noise)
         prev = org.types()
         complete = 0
         static = 0

@@ -1,0 +1,5 @@
+gen    0  best   262.0  mean   129.4  all-time   262.0/316       1s
+gen   20  best   296.0  mean   206.5  all-time   316.0/316      11s
+gen   40  best   316.5  mean   267.2  all-time   316.5/316      19s
+target reached and held; stopping early
+saved /home/measp/projects/aging-cohort/data/genome_naive.npy best fitness 321.0

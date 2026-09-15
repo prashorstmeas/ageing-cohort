@@ -8,13 +8,21 @@ windows so they can be tested as predictors of later organ loss.
 
 Arms
   control      : the paper's baseline. Noise fixed at 0.125, nothing else changes.
-  noise        : misdifferentiation. Noise rises linearly 0 -> 1 over the lifespan.
-  competency   : probability an action is applied falls 1 -> 0 (linear).
-  gapjunction  : open neighbour links fall 1 -> 0 (linear), closures permanent.
+  noise        : misdifferentiation. Noise rises linearly 0 -> 1 over the first half of life, then holds.
+  competency   : probability an action is applied falls 1 -> 0 over the first half of life, then holds.
+  gapjunction  : open neighbour links fall 1 -> 0 over the first half of life; closures are permanent.
   genetic      : Gaussian drift, sd 0.01 per step, on all network parameters.
-  rejuv_organ  : control + reset whole organ when its score < 0.6.
-  rejuv_cells  : control + reset only wrongly expressed organ cells.
-  rejuv_border : control + reset wrongly expressed cells of organ and its border.
+  rejuv_organ  : damage background + reset whole organ when its score < 0.6.
+  rejuv_cells  : damage background + reset only wrongly expressed organ cells.
+  rejuv_border : damage background + reset wrongly expressed cells of organ and its border.
+
+Rejuvenation arms run on top of a damage background (REJUV_BACKGROUND), because none of the
+evolved lineages loses organs spontaneously; their comparator is that damage arm.
+
+Lineages
+  homeostatic  : evolved from a weak prepattern; had to evolve active maintenance.
+  direct       : evolved from a strong prepattern; development succeeds without maintenance.
+  naive        : evolved from a strong prepattern in a noise-free embryo; never saw noise before adult life.
 
 Usage:  uv run python -m aging_cohort.cohort --n 60 --lifespan 1000
 """
@@ -34,12 +42,17 @@ DATA = Path(__file__).resolve().parents[2] / "data"
 LOSS_THRESHOLD = 0.5
 REJUV_THRESHOLD = 0.6
 REJUV_REFRACTORY = 25
+REJUV_BACKGROUND = "noise"
+RAMP_FRACTION = 0.5     # damage schedules ramp linearly over this fraction of the lifespan, then hold at maximum
 BIOMARKER_WINDOW = (DEV_STEPS, 150)     # early-life window for AIS/TE biomarkers
 ARMS = ["control", "noise", "competency", "gapjunction", "genetic", "rejuv_organ", "rejuv_cells", "rejuv_border"]
+LINEAGES = ["homeostatic", "direct", "naive"]
 
 
-def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int) -> dict:
+def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int, lineage: str = "homeostatic",
+                 background: str = REJUV_BACKGROUND) -> dict:
     rng = np.random.default_rng(seed)
+    damage = background if arm.startswith("rejuv") else arm
     org = NCA(theta.copy(), rng)
     base_theta = theta.copy()
     L = lifespan
@@ -59,15 +72,15 @@ def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int) -> dict:
 
     record(0)
     for t in range(1, L + 1):
-        frac = t / L
+        frac = min(1.0, t / (RAMP_FRACTION * L))
         competency = 1.0
-        if arm == "noise":
+        if damage == "noise":
             org.noise = frac * 1.0
-        elif arm == "competency":
+        elif damage == "competency":
             competency = 1.0 - frac
-        elif arm == "gapjunction":
+        elif damage == "gapjunction":
             org.close_gap_junctions(1.0 - frac)
-        elif arm == "genetic":
+        elif damage == "genetic":
             delta = np.zeros(N_PARAMS); delta[:N_FUNCTIONAL] = rng.normal(0.0, 0.01, size=N_FUNCTIONAL)
             org.set_theta(org.theta + delta)
         org.step(competency=competency)
@@ -92,7 +105,7 @@ def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int) -> dict:
             atlas = np.concatenate([org.state, org.hidden], axis=1).astype(np.float32)
 
     # time-to-event outcomes ------------------------------------------------
-    row = {"arm": arm, "seed": seed, "lifespan": L, "fitness_end": int(correct[L]),
+    row = {"lineage": lineage, "arm": arm, "background": damage, "seed": seed, "lifespan": L, "fitness_end": int(correct[L]),
            "fitness_dev": int(correct[DEV_STEPS]), "fitness_mean_adult": float(correct[DEV_STEPS:].mean())}
     for k in ORGAN_MASKS:
         lost = np.flatnonzero(scores[k][DEV_STEPS:] < LOSS_THRESHOLD)
@@ -117,7 +130,7 @@ def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int) -> dict:
     row["se_dev"] = spatial_entropy(types_hist[DEV_STEPS].astype(np.int64))
 
     # per-step trajectory (thinned) for plotting ---------------------------
-    traj = pd.DataFrame({"arm": arm, "seed": seed, "t": np.arange(0, L + 1, 5),
+    traj = pd.DataFrame({"lineage": lineage, "arm": arm, "seed": seed, "t": np.arange(0, L + 1, 5),
                          "fitness": correct[::5],
                          **{f"{k}_score": scores[k][::5] for k in ORGAN_MASKS},
                          "se": [spatial_entropy(types_hist[t].astype(np.int64)) for t in range(0, L + 1, 5)]})
@@ -131,20 +144,23 @@ def run_lifespan(theta: np.ndarray, arm: str, seed: int, lifespan: int) -> dict:
 
 
 def _job(args):
-    theta, arm, seed, L = args
-    r = run_lifespan(theta, arm, seed, L)
-    return r
+    theta, arm, seed, L, lineage, background = args
+    return run_lifespan(theta, arm, seed, L, lineage, background)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=60, help="organisms per arm")
-    ap.add_argument("--lifespan", type=int, default=1000)
+    ap.add_argument("--lifespan", type=int, default=1500)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--arms", nargs="*", default=ARMS)
+    ap.add_argument("--lineages", nargs="*", default=LINEAGES)
+    ap.add_argument("--rejuv-background", default=REJUV_BACKGROUND, choices=["noise", "competency", "gapjunction", "genetic"])
     args = ap.parse_args()
-    theta = np.load(DATA / "genome.npy")
-    jobs = [(theta, arm, 1000 + i, args.lifespan) for arm in args.arms for i in range(args.n)]
+    jobs = []
+    for li, lineage in enumerate(args.lineages):
+        theta = np.load(DATA / f"genome_{lineage}.npy")
+        jobs += [(theta, arm, 1000 + 10000 * li + i, args.lifespan, lineage, args.rejuv_background) for arm in args.arms for i in range(args.n)]
     with Pool(args.workers) as pool:
         results = pool.map(_job, jobs, chunksize=2)
     rows = pd.DataFrame([r["row"] for r in results])
@@ -152,6 +168,7 @@ def main():
     rows.to_csv(DATA / "cohort.csv", index=False)
     traj.to_csv(DATA / "trajectories.csv", index=False)
     np.savez_compressed(DATA / "maps.npz",
+                        lineages=np.array([r["row"]["lineage"] for r in results]),
                         arms=np.array([r["row"]["arm"] for r in results]),
                         seeds=np.array([r["row"]["seed"] for r in results]),
                         ais_late=np.stack([r["ais_late"] for r in results]),
@@ -161,7 +178,7 @@ def main():
                         atlas=np.stack([r["atlas"] for r in results]),
                         left_eye_scores=np.stack([r["scores"]["left_eye"] for r in results]),
                         right_eye_scores=np.stack([r["scores"]["right_eye"] for r in results]))
-    print(rows.groupby("arm")[["fitness_end", "left_eye_event", "right_eye_event", "mouth_event"]].mean().round(2))
+    print(rows.groupby(["lineage", "arm"])[["fitness_end", "left_eye_event", "right_eye_event", "mouth_event"]].mean().round(2))
     print("saved", DATA / "cohort.csv", len(rows), "organisms")
 
 
