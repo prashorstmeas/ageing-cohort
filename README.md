@@ -12,6 +12,26 @@ confounding, cross-validated prediction, and paired tests.
 
 Results, tables and figures: [`reports/results.md`](reports/results.md).
 
+## Headline results
+
+1. **The paper's central claim does not replicate.** None of 180 control organisms from three
+   independently evolved lineages lost an organ over 1500 steps. Selection on the step-35
+   phenotype alone produced lifelong anatomical homeostasis.
+2. **Damage drives organ loss.** Competency loss, gap-junction closure and misdifferentiation
+   noise each raise the hazard of eye loss by roughly an order of magnitude in a lineage-stratified
+   Cox model. Genetic drift is the mildest, as in the paper.
+3. **Vulnerability depends on evolutionary history.** Gap-junction closure removes every eye in
+   the homeostatic lineage and none in the other two. Genetic drift only bites the noise-naive lineage.
+4. **Cell-reset rejuvenation helps only where the maintenance machinery is intact.** It prevents
+   eye loss in the homeostatic lineage with a median of 14 interventions and does nothing in the
+   noise-naive lineage.
+5. **No pattern memory at lost organs.** Information storage at a vanished eye is not higher than
+   over the rest of the face, so the paper's "memory of lost structures" is not supported here.
+6. **A naive observational estimate of rejuvenation is wrong by a factor of five**, almost entirely
+   through confounding by lineage. Adjustment recovers the null; randomization recovers the truth.
+
+![trajectories](reports/figures/trajectories.png)
+
 ## Study design
 
 | | |
