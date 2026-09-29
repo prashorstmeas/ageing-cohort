@@ -1,7 +1,7 @@
 [project]
-name = "aging-cohort"
+name = "ageing-cohort"
 version = "0.1.0"
-description = "In silico cohort study of aging as loss of goal-directedness (NCA re-implementation + survival analysis)"
+description = "In silico cohort study of ageing as loss of goal-directedness (NCA re-implementation + survival analysis)"
 readme = "README.md"
 authors = [
     { name = "Prashorst Meas", email = "measprashorst@gmail.com" }

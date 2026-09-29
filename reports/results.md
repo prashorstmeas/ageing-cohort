@@ -6,7 +6,7 @@ Generated from `data/cohort.csv`: 1440 organisms, 3 lineages x 8 arms, lifespan 
 
 ## Key findings
 
-1. **No spontaneous aging.** Across 180 control organisms from three independently evolved lineages, 0 lost an eye and 0 lost the mouth over 1500 steps; mean adult fitness stayed at 254.4 of 256. Selection on the step-35 phenotype alone was enough to produce lifelong anatomical homeostasis. The paper's central claim does not replicate in this implementation.
+1. **No spontaneous ageing.** Across 180 control organisms from three independently evolved lineages, 0 lost an eye and 0 lost the mouth over 1500 steps; mean adult fitness stayed at 254.4 of 256. Selection on the step-35 phenotype alone was enough to produce lifelong anatomical homeostasis. The paper's central claim does not replicate in this implementation.
 2. **Damage, not goal loss, drives organ loss.** Competency loss, gap-junction closure and misdifferentiation noise each raise the hazard of eye loss by roughly an order of magnitude (section 3). Genetic drift is the mildest, as in the paper.
 3. **Vulnerability depends on evolutionary history.** The same damage schedule kills organs in one lineage and not another (section 1): gap-junction closure removes every eye in the homeostatic lineage and none in the other two; genetic drift only bites the noise-naive lineage.
 4. **Rejuvenation by cell reset helps only where maintenance machinery is intact.** On a misdifferentiation background it prevents eye loss in the homeostatic lineage with a median of 14 interventions, does almost nothing in the direct-encoding lineage, and nothing in the noise-naive lineage (section 4).
@@ -83,7 +83,7 @@ Concordance index: 0.730.
 
 Proportional-hazards check (scaled Schoenfeld residuals): 0 covariate(s) below p = 0.05. Perturbation schedules ramp over time, so non-proportional hazards are expected; the KM curves and cumulative incidence are the primary description, and the HRs summarise average hazard over follow-up.
 
-## 4. Rejuvenation arms: randomized contrast against the damage background
+## 4. Rejuvenation arms: randomised contrast against the damage background
 
 No lineage loses organs spontaneously, so the rejuvenation arms run on top of the misdifferentiation-noise damage schedule and are compared with that arm. Organisms are assigned to arms by seed, independent of anything about the organism, so arm contrasts are unconfounded. Outcome: mean whole-body fitness over adult life (steps 35 to end, max 256).
 
@@ -101,7 +101,7 @@ No lineage loses organs spontaneously, so the rejuvenation arms run on top of th
 
 ## 5. Why the naive observational estimate is wrong: confounding by lineage and by indication
 
-Within a rejuvenation arm, an organ is only intervened on when its score has already fallen below 0.6, and how often that happens depends on the organism's lineage. Two back-door paths therefore connect intervention burden to outcome: Lineage -> Burden and Lineage -> Outcome; and within a lineage, EarlyDecline -> Burden and EarlyDecline -> Outcome. The randomized arm-level contrast in section 4 is the estimand; the within-arm comparisons below show how far an observational analysis drifts from it and how much adjustment recovers.
+Within a rejuvenation arm, an organ is only intervened on when its score has already fallen below 0.6, and how often that happens depends on the organism's lineage. Two back-door paths therefore connect intervention burden to outcome: Lineage -> Burden and Lineage -> Outcome; and within a lineage, EarlyDecline -> Burden and EarlyDecline -> Outcome. The randomised arm-level contrast in section 4 is the estimand; the within-arm comparisons below show how far an observational analysis drifts from it and how much adjustment recovers.
 
 **Naive observational estimate.** Within the rejuv_border arm (all lineages pooled), compare organisms that received more interventions than the median with those that received fewer. Intervention burden is the exposure.
 
@@ -109,7 +109,7 @@ Within a rejuvenation arm, an organ is only intervened on when its score has alr
 - Adjusted for lineage: high-burden coefficient -0.2 (95% CI -1.1 to +0.7).
 - Adjusted for lineage plus development fitness and early information storage (indication proxies): -0.2 (95% CI -1.1 to +0.7).
 
-**Randomized estimate.** The same outcome, comparing the rejuv_border arm with the damage-only background arm it was randomized against:
+**Randomised estimate.** The same outcome, comparing the rejuv_border arm with the damage-only background arm it was randomised against:
 
 | lineage     |   background mean |   rejuv_border mean |   difference |
 |:------------|------------------:|--------------------:|-------------:|
@@ -117,7 +117,7 @@ Within a rejuvenation arm, an organ is only intervened on when its score has alr
 | direct      |             236.6 |               237.4 |          0.8 |
 | naive       |             183.3 |               183.5 |          0.2 |
 
-The naive within-arm estimate is dominated by lineage: the noise-naive lineage receives no interventions and has the lowest fitness, so pooling makes burden look protective. Adjusting for lineage removes that bias and leaves a null burden effect, whereas the randomized contrast shows a modest benefit in the homeostatic lineage. The remaining gap is confounding by indication: within a lineage, the organisms with the highest burden are the ones whose organs were failing most, which masks the benefit of treatment. Randomization removes both paths, which is why the study is analysed at the arm level and the within-arm comparison is shown only as a cautionary example.
+The naive within-arm estimate is dominated by lineage: the noise-naive lineage receives no interventions and has the lowest fitness, so pooling makes burden look protective. Adjusting for lineage removes that bias and leaves a null burden effect, whereas the randomised contrast shows a modest benefit in the homeostatic lineage. The remaining gap is confounding by indication: within a lineage, the organisms with the highest burden are the ones whose organs were failing most, which masks the benefit of treatment. Randomisation removes both paths, which is why the study is analysed at the arm level and the within-arm comparison is shown only as a cautionary example.
 
 ## 6. Do early-life information dynamics predict later eye loss?
 

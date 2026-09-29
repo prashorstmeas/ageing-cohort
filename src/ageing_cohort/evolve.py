@@ -2,7 +2,7 @@
 
 Selection sees only the phenotype at the end of the 35-step developmental
 window, exactly as in the paper. Nothing after step 35 is ever scored, which
-is the premise the aging experiments then test.
+is the premise the ageing experiments then test.
 
 Two lineages are trained with identical selection and differ only in the amplitude of the
 target prepattern seeded into the structural genes:
@@ -10,8 +10,8 @@ target prepattern seeded into the structural genes:
   direct      : --prepattern 3.0             (the encoded pattern survives development on its own)
   naive       : --prepattern 3.0 --noise 0   (selection in a noise-free embryo; adult life is noisy)
 
-Usage:  uv run python -m aging_cohort.evolve --lineage homeostatic --prepattern 1.5
-        uv run python -m aging_cohort.evolve --lineage direct --prepattern 3.0
+Usage:  uv run python -m ageing_cohort.evolve --lineage homeostatic --prepattern 1.5
+        uv run python -m ageing_cohort.evolve --lineage direct --prepattern 3.0
 """
 from __future__ import annotations
 

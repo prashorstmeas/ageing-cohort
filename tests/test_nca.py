@@ -1,7 +1,7 @@
 import numpy as np
 
-from aging_cohort import nca
-from aging_cohort.infodyn import active_information_storage, spatial_entropy, transfer_entropy
+from ageing_cohort import nca
+from ageing_cohort.infodyn import active_information_storage, spatial_entropy, transfer_entropy
 
 
 def test_target_has_three_types_and_organs():

@@ -4,14 +4,14 @@ Sections map onto the Monash MHDA units they draw on:
   1. Cohort description, incidence, median time to event        (MPH5040, EPM5029)
   2. Kaplan-Meier and log-rank by arm                            (EPM5028)
   3. Cox proportional hazards, HRs with 95% CI, PH check         (EPM5027, EPM5028)
-  4. Rejuvenation arms: randomized contrast, confidence intervals(EPM5003)
-  5. Confounding by indication: naive vs randomized vs adjusted  (EPM5018)
+  4. Rejuvenation arms: randomised contrast, confidence intervals(EPM5003)
+  5. Confounding by indication: naive vs randomised vs adjusted  (EPM5018)
   6. Early-life biomarkers predicting organ loss, cross-validated(ETC5250)
   7. Memory after loss: AIS at lost-eye loci vs matched face loci(EPM5003)
   8. Cell-state atlas: PCA, hierarchical clustering, differential
      expression between arms with Benjamini-Hochberg FDR              (BMS5021)
 
-Usage:  uv run python -m aging_cohort.analysis
+Usage:  uv run python -m ageing_cohort.analysis
 """
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def cox(df):
 
 # 4 ---------------------------------------------------------------------------
 def rejuvenation(df):
-    md("## 4. Rejuvenation arms: randomized contrast against the damage background\n")
+    md("## 4. Rejuvenation arms: randomised contrast against the damage background\n")
     md("No lineage loses organs spontaneously, so the rejuvenation arms run on top of the misdifferentiation-noise "
        "damage schedule and are compared with that arm. Organisms are assigned to arms by seed, independent of anything "
        "about the organism, so arm contrasts are unconfounded. Outcome: mean whole-body fitness over adult life (steps 35 to end, max 256).\n")
@@ -187,7 +187,7 @@ def confounding(df):
     md("Within a rejuvenation arm, an organ is only intervened on when its score has already fallen below 0.6, and how often "
        "that happens depends on the organism's lineage. Two back-door paths therefore connect intervention burden to outcome: "
        "Lineage -> Burden and Lineage -> Outcome; and within a lineage, EarlyDecline -> Burden and EarlyDecline -> Outcome. "
-       "The randomized arm-level contrast in section 4 is the estimand; the within-arm comparisons below show how far an "
+       "The randomised arm-level contrast in section 4 is the estimand; the within-arm comparisons below show how far an "
        "observational analysis drifts from it and how much adjustment recovers.\n")
     d = df[df.arm == "rejuv_border"].copy()
     d["interventions"] = d[[f"{k}_interventions" for k in ORGAN_MASKS]].sum(axis=1)
@@ -209,7 +209,7 @@ def confounding(df):
     md(f"- Adjusted for lineage: high-burden coefficient {fit1.params['high_burden']:+.1f} (95% CI {ci1[0]:+.1f} to {ci1[1]:+.1f}).")
     md(f"- Adjusted for lineage plus development fitness and early information storage (indication proxies): "
        f"{fit2.params['high_burden']:+.1f} (95% CI {ci2[0]:+.1f} to {ci2[1]:+.1f}).\n")
-    md("**Randomized estimate.** The same outcome, comparing the rejuv_border arm with the damage-only background arm it was randomized against:\n")
+    md("**Randomised estimate.** The same outcome, comparing the rejuv_border arm with the damage-only background arm it was randomised against:\n")
     rows = []
     for lineage in LINEAGES:
         a = df[(df.arm == BACKGROUND) & (df.lineage == lineage)]["fitness_mean_adult"]
@@ -218,9 +218,9 @@ def confounding(df):
     table(pd.DataFrame(rows).set_index("lineage"), ".1f")
     md("The naive within-arm estimate is dominated by lineage: the noise-naive lineage receives no interventions and has the "
        "lowest fitness, so pooling makes burden look protective. Adjusting for lineage removes that bias and leaves a null "
-       "burden effect, whereas the randomized contrast shows a modest benefit in the homeostatic lineage. The remaining gap is "
+       "burden effect, whereas the randomised contrast shows a modest benefit in the homeostatic lineage. The remaining gap is "
        "confounding by indication: within a lineage, the organisms with the highest burden are the ones whose organs were "
-       "failing most, which masks the benefit of treatment. Randomization removes both paths, which is why the study is "
+       "failing most, which masks the benefit of treatment. Randomisation removes both paths, which is why the study is "
        "analysed at the arm level and the within-arm comparison is shown only as a cautionary example.\n")
 
 
@@ -432,7 +432,7 @@ def main():
        "Everything else is identical.\n")
     ctrl = df[df.arm == "control"]
     md("## Key findings\n")
-    md(f"1. **No spontaneous aging.** Across {len(ctrl)} control organisms from three independently evolved lineages, "
+    md(f"1. **No spontaneous ageing.** Across {len(ctrl)} control organisms from three independently evolved lineages, "
        f"{int(ctrl['eye_event'].sum())} lost an eye and {int(ctrl['mouth_event'].sum())} lost the mouth over {int(ctrl['lifespan'].iloc[0])} steps; "
        f"mean adult fitness stayed at {ctrl['fitness_mean_adult'].mean():.1f} of 256. Selection on the step-35 phenotype alone was enough "
        "to produce lifelong anatomical homeostasis. The paper's central claim does not replicate in this implementation.")

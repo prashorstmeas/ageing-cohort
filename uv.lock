@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "aging-cohort"
+name = "ageing-cohort"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
