@@ -66,16 +66,38 @@ nothing after development is ever optimised. That is the premise the cohort then
 
 ## Reproduce
 
+Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs the pinned
+Python and every dependency from `uv.lock`. Tests run on Linux, Windows and macOS in CI.
+
+**Linux and macOS**
+
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync
 make test        # unit tests for the model and the information measures
-make evolve      # ~4 minutes on 28 cores: trains both lineages, writes data/genome_*.npy
+make evolve      # ~4 minutes on 28 cores: trains all three lineages, writes data/genome_*.npy
 make cohort      # ~5 minutes: simulates 1440 organisms over 1500 steps, writes data/cohort.csv
 make analysis    # seconds: writes reports/results.md and reports/figures/
 ```
 
-`data/genome_*.npy` and `data/cohort.csv` are committed, so `make analysis` alone reproduces every
-table and figure in the report.
+On macOS, `make` comes with the Xcode command line tools (`xcode-select --install`).
+
+**Windows (PowerShell)**
+
+Windows has no `make`, so run the steps with uv directly:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uv sync
+uv run pytest -q
+uv run python -m ageing_cohort.analysis
+```
+
+The `evolve` and `cohort` commands are listed in the [`Makefile`](Makefile) and run the same way
+with `uv run`. They default to `--workers 28`; set `--workers` to your core count.
+
+`data/genome_*.npy` and `data/cohort.csv` are committed, so `make analysis` (or the analysis
+command above) alone reproduces every table and figure in the report.
 
 ## Layout
 

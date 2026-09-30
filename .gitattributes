@@ -1,0 +1,11 @@
+# Store text files with LF in the repo; check them out with each OS's native endings.
+* text=auto
+
+# Files that must stay LF on every OS
+Makefile text eol=lf
+*.sh     text eol=lf
+
+# Model genomes, cached maps and figures: never convert or diff
+*.npy binary
+*.npz binary
+*.png binary
