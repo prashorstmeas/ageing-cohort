@@ -24,7 +24,7 @@ Lineages
   direct       : evolved from a strong prepattern; development succeeds without maintenance.
   naive        : evolved from a strong prepattern in a noise-free embryo; never saw noise before adult life.
 
-Usage:  uv run python -m ageing_cohort.cohort --n 60 --lifespan 1000
+Usage:  uv run python -m ageing_cohort.cohort --n 60 --lifespan 1500
 """
 from __future__ import annotations
 

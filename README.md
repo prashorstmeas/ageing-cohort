@@ -96,8 +96,10 @@ uv run python -m ageing_cohort.analysis
 The `evolve` and `cohort` commands are listed in the [`Makefile`](Makefile) and run the same way
 with `uv run`. They default to `--workers 28`; set `--workers` to your core count.
 
-`data/genome_*.npy` and `data/cohort.csv` are committed, so `make analysis` (or the analysis
-command above) alone reproduces every table and figure in the report.
+The genomes (`data/genome_*.npy`) and the cohort outputs (`data/cohort.csv`,
+`data/trajectories.csv`, `data/maps.npz`) are committed, so `make analysis` (or the analysis
+command above) alone reproduces every table and figure in the report. A CI job reruns it from a
+clean checkout and fails if `reports/results.md` changes.
 
 ## Layout
 
