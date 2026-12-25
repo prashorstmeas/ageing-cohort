@@ -1,5 +1,9 @@
 # Ageing as loss of goal-directedness: an in silico cohort study
 
+[![CI](https://github.com/prashorstmeas/ageing-cohort/actions/workflows/ci.yml/badge.svg)](https://github.com/prashorstmeas/ageing-cohort/actions/workflows/ci.yml)
+
+**Author:** Prashorst (Eric) Meas
+
 A reproducible re-implementation of the simulation in Pio-Lopez, Hartl & Levin (2025),
 *Aging as a Loss of Goal-Directedness*, Advanced Science, [doi:10.1002/advs.202509872](https://doi.org/10.1002/advs.202509872),
 analysed as a cohort study rather than as a demonstration.

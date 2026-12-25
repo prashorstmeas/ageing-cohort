@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this in silico cohort study or NCA audit, please cite this repository."
+type: software
+title: "Ageing as loss of goal-directedness: an in silico cohort study"
+version: 1.0.0
+date-released: "2026-12-16"
+license: MIT
+repository-code: "https://github.com/prashorstmeas/ageing-cohort"
+url: "https://prashorstmeas.github.io/#fig-02"
+authors:
+  - family-names: Meas
+    given-names: "Prashorst (Eric)"
+    email: measprashorst@gmail.com
+    affiliation: "Monash University"
+keywords:
+  - ageing
+  - basal-cognition
+  - survival-analysis
+  - causal-inference
+  - neural-cellular-automata
+  - epidemiology
